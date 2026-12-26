@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5bd35"><title>Bottle Cap Counter | Inventory</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+  <script async src="https://docs.opencv.org/4.x/opencv.js" onload="window.dispatchEvent(new Event('opencv-loaded'))"></script>
+  <script src="script.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#"><span class="brand-mark">BC</span><span><strong>Bottle Cap Counter</strong><small>Beer inventory intelligence</small></span></a>
+  <div class="top-status"><span class="status-dot"></span><span id="modelStatus">Loading classifier…</span></div>
+</header>
+<main class="dashboard">
+  <section class="hero">
+    <div><p class="eyebrow">VISUAL INVENTORY / 24 BOTTLES</p><h1>Know what’s <span>sealed.</span></h1>
+    <p class="hero-copy">Analyze one crate at a time. Your running totals are saved automatically on this device.</p></div>
+    <div class="hero-badge"><span>24</span><small>bottles<br>per crate</small></div>
+  </section>
+  <section class="class-legend" aria-label="Class illustrations">
+    <article class="class-example"><div class="example-art bottle-capped" role="img" aria-label="Green beer bottle with a metal crown cap"><div class="bottle-neck"></div><div class="bottle-body"></div><div class="crown"></div></div>
+      <div><span class="legend-kicker">CLASS EXAMPLE</span><strong>Cap</strong><p>Beer bottle with crown cap</p></div><span class="class-chip cap-chip">SEALED</span></article>
+    <article class="class-example"><div class="example-art bottle-open" role="img" aria-label="Green beer bottle without a crown cap"><div class="bottle-neck"></div><div class="bottle-body"></div><div class="open-rim"></div></div>
+      <div><span class="legend-kicker">CLASS EXAMPLE</span><strong>No cap</strong><p>Beer bottle without crown cap</p></div><span class="class-chip open-chip">OPEN</span></article>
+  </section>
+  <section class="workspace">
+    <div class="panel capture-panel">
+      <div class="panel-heading"><div><span class="step">01</span><h2>Capture or upload</h2></div><span class="muted-label">SOURCE IMAGE</span></div>
+      <div class="source-actions">
+        <button id="cameraButton" class="button button-dark" type="button">◎ Use camera</button>
+        <label class="button button-outline file-button" for="imageUpload">↑ Upload photo</label>
+        <input id="imageUpload" type="file" accept="image/*">
+      </div>
+      <div id="cameraPanel" class="camera-panel hidden"><video id="cameraVideo" autoplay playsinline muted></video>
+        <div class="camera-actions"><button id="captureButton" class="button button-yellow" type="button">Take photo</button><button id="stopCameraButton" class="button button-outline" type="button">Close camera</button></div>
+        <p class="microcopy">Camera access requires HTTPS or localhost and your permission.</p></div>
+      <div id="previewStage" class="preview-stage">
+        <div id="emptyState" class="empty-state"><div class="empty-icon">▧</div><strong>Your crate image appears here</strong><p>Use a top-down photo with all 24 bottle positions visible.</p></div>
+        <img id="previewImage" class="hidden" alt="Selected crate photo">
+        <canvas id="boundaryCanvas" class="boundary-canvas hidden" aria-label="Image with detected crate boundary"></canvas>
+      </div>
+      <div class="image-tools"><span id="detectionStatus" class="detection-status">Waiting for image</span><button id="manualBoundaryButton" class="text-button" type="button" disabled>Adjust boundary</button></div>
+      <div id="manualPanel" class="manual-panel hidden">
+        <p><strong>Adjust crate boundary</strong> — use the sliders to enclose only the outside edges of the crate.</p>
+        <div class="boundary-controls">
+          <label>Left <input id="boundLeft" type="range" min="0" max="90" value="8"></label>
+          <label>Top <input id="boundTop" type="range" min="0" max="90" value="8"></label>
+          <label>Width <input id="boundWidth" type="range" min="10" max="100" value="84"></label>
+          <label>Height <input id="boundHeight" type="range" min="10" max="100" value="84"></label>
+        </div>
+        <div class="manual-actions"><button id="applyBoundaryButton" class="button button-yellow" type="button">Confirm boundary</button><button id="cancelBoundaryButton" class="button button-outline" type="button">Cancel</button></div>
+      </div>
+      <div id="capturedActions" class="captured-actions hidden"><button id="retakeButton" class="button button-outline" type="button">Choose another photo</button></div>
+    </div>
+    <aside class="panel analyze-panel">
+      <div class="panel-heading"><div><span class="step">02</span><h2>Analyze crate</h2></div></div>
+      <div class="scan-icon">⌗</div><h3>24 bottle regions</h3>
+      <p>The app locates the yellow crate, then analyzes 6 columns × 4 rows inside the confirmed boundary. Individual bottle results are not displayed.</p>
+      <div class="workflow">
+        <div><span class="workflow-number">1</span><span>Locate crate boundary</span><b id="boundaryCheck">—</b></div>
+        <div><span class="workflow-number">2</span><span>Confirm crate area</span><b id="confirmCheck">WAIT</b></div>
+        <div><span class="workflow-number">3</span><span>Classify 24 regions</span><b id="modelCheck">WAIT</b></div>
+      </div>
+      <button id="analyzeButton" class="button button-yellow analyze-button" type="button" disabled><span id="analyzeButtonText">Analyze crate</span><span class="button-arrow">→</span></button>
+      <div id="analysisStatus" class="analysis-status" role="status">Add an image to begin.</div>
+      <div class="confidence-note"><span>ⓘ</span><p>Predictions below <strong>65%</strong> confidence are counted as uncertain and are not added to either class total.</p></div>
+    </aside>
+  </section>
+  <section class="results-section">
+    <div class="section-title"><div><p class="eyebrow">RUNNING INVENTORY</p><h2>All analyzed crates</h2></div><span id="completionLabel" class="completion-label">READY</span></div>
+    <div class="metric-grid">
+      <article class="metric metric-cap"><span class="metric-label">TOTAL WITH CAP</span><strong id="capCount">0</strong><span>Across all crates</span><i>●</i></article>
+      <article class="metric metric-open"><span class="metric-label">TOTAL WITHOUT CAP</span><strong id="noCapCount">0</strong><span>Across all crates</span><i>○</i></article>
+      <article class="metric metric-uncertain"><span class="metric-label">UNCERTAIN</span><strong id="uncertainCount">0</strong><span>Across all crates</span><i>?</i></article>
+      <article class="metric metric-total"><span class="metric-label">TOTAL BOTTLES COUNTED</span><strong id="totalCount">0</strong><span>Cap + no cap</span><i>⌗</i></article>
+    </div>
+    <div class="panel running-panel">
+      <div class="running-top"><div><span class="metric-label">CRATES ANALYZED</span><strong id="crateCount">0</strong></div>
+        <button id="resetTotalsButton" class="button button-outline reset-button" type="button">↺ Reset counter</button></div>
+      <div class="last-crate"><div><span class="metric-label">LAST CRATE ANALYZED</span><p id="lastCrateText">No crate analyzed yet.</p></div>
+        <button id="newCrateButton" class="button button-yellow" type="button" disabled>＋ Analyze next crate</button></div>
+      <p class="storage-note">Totals are saved in this browser on this device using localStorage.</p>
+    </div>
+  </section>
+  <footer><span>BOTTLE CAP COUNTER</span><span>Runs in your browser · No backend</span></footer>
+</main>
+</body></html>
